@@ -1,0 +1,29 @@
+# =============================================================================
+# Optional role: WibuModelProtection runtime, licenses and helper binaries.
+# Runs between smile_common (repo + venv in place) and smile_server/smile_client
+# (service / startup script), so CodeMeter and the licenses are ready before
+# anything imports the protected protector module.
+# =============================================================================
+
+- name: Check that the host can install .deb packages
+  ansible.builtin.command: dpkg --version
+  register: dpkg_check
+  changed_when: false
+  failed_when: false
+
+- name: Require a Debian-based host for WibuModelProtection
+  ansible.builtin.assert:
+    that: dpkg_check.rc == 0
+    fail_msg: >-
+      WibuModelProtection needs a Debian/Ubuntu host (glibc + dpkg) for the
+      CodeMeter runtime. Use a Debian-based image or select another protector.
+
+- name: Install CodeMeter runtime and AxProtector
+  ansible.builtin.import_tasks: runtime.yml
+
+- name: Import licenses
+  ansible.builtin.import_tasks: licenses.yml
+
+- name: Build the reader for encrypted model upload
+  ansible.builtin.import_tasks: reader.yml
+  when: smile_needs_license_encryption | bool

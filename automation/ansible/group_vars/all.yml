@@ -1,0 +1,24 @@
+---
+# Variables available to every host in every play.
+
+# Python interpreter path on target machines (Alpine uses /usr/bin/python3).
+# "auto_silent" lets Ansible discover it if you switch to non-Alpine targets.
+ansible_python_interpreter: /usr/bin/python3
+
+# Disable SSH host key verification for dynamically created machines.
+# Change to StrictHostKeyChecking=yes and manage known_hosts for production.
+ansible_ssh_common_args: "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+
+# ---- Derived paths (computed from per-host smile_deploy_dir) ----------------
+# Absolute path to the certs directory on the remote machine
+smile_certs_dir: "{{ smile_deploy_dir }}/crypto_setup/certs"
+
+# Absolute path to the CA certificate on the remote machine
+smile_ca_cert: "{{ smile_certs_dir }}/ca.pem"
+
+# ---- Local paths on the control machine (relative to the playbook dir) ------
+# Root of the SMILE repo checkout
+smile_local_repo: "{{ playbook_dir }}/../../"
+
+# Where generated certs live on the control machine
+smile_local_certs: "{{ playbook_dir }}/../../crypto_setup/certs"

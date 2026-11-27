@@ -1,0 +1,46 @@
+# Only hosts listed in wb_protector_cfg get a license file copied and imported.
+
+- name: Create Wibu credentials directory
+  ansible.builtin.file:
+    path: "{{ smile_wb_creds_dir }}"
+    state: directory
+    mode: "0700"
+  when: smile_needs_license_encryption | bool or smile_needs_license_model | bool
+
+- name: Copy and import encryption license
+  when: smile_needs_license_encryption | bool
+  block:
+    - name: Copy encryption license
+      ansible.builtin.copy:
+        src: "{{ smile_wb_local_creds_dir }}/{{ smile_wb_creds_encryption }}"
+        dest: "{{ smile_wb_creds_dir }}/{{ smile_wb_creds_encryption }}"
+        mode: "0600"
+
+    - name: Import encryption license
+      ansible.builtin.command:
+        argv:
+          - cmu
+          - -i
+          - -f
+          - "{{ smile_wb_creds_dir }}/{{ smile_wb_creds_encryption }}"
+      register: cmu_result_encryption
+      changed_when: cmu_result_encryption.rc == 0
+
+- name: Copy and import model license
+  when: smile_needs_license_model | bool
+  block:
+    - name: Copy model license
+      ansible.builtin.copy:
+        src: "{{ smile_wb_local_creds_dir }}/{{ smile_wb_creds_model }}"
+        dest: "{{ smile_wb_creds_dir }}/{{ smile_wb_creds_model }}"
+        mode: "0600"
+
+    - name: Import model license
+      ansible.builtin.command:
+        argv:
+          - cmu
+          - -i
+          - -f
+          - "{{ smile_wb_creds_dir }}/{{ smile_wb_creds_model }}"
+      register: cmu_result_model
+      changed_when: cmu_result_model.rc == 0

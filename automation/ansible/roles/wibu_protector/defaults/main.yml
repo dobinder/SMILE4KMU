@@ -1,0 +1,29 @@
+# Variables for the optional WibuModelProtection setup.
+# The role only runs on hosts where prepare.py set smile_wibu_enabled.
+
+# Wibu files on the control machine (relative to the repo checkout)
+smile_wb_local_dir: "{{ smile_local_repo }}/shared/model_protector"
+smile_wb_local_debs_dir: "{{ smile_wb_local_dir }}/wb-dist"
+smile_wb_local_creds_dir: "{{ smile_wb_local_dir }}/wb-cred"
+
+# Wibu files on the remote machine
+smile_wb_dir: "{{ smile_deploy_dir }}/wibu"
+smile_wb_debs_dir: "{{ smile_wb_dir }}/dist"
+smile_wb_creds_dir: "{{ smile_wb_dir }}/cred"
+
+# .deb packages are installed in this order, matched by file name prefix
+smile_wb_debs_order:
+  - codemeter-lite_
+  - codemeter-lite-dev_
+  - axprotector_
+  - axprotector-dev_
+
+smile_wb_creds_encryption: "encryption.wbc"
+smile_wb_creds_model: "model.wbc"
+
+smile_wb_unprot_reader_dir: "{{ smile_deploy_dir }}/shared/model_protector/wb-unprotected/unprotected_reader"
+smile_wb_unprot_reader_src_file: "reader.cpp"
+
+# Per-host flags, set by prepare.py from wb_protector_cfg
+smile_needs_license_encryption: false
+smile_needs_license_model: false

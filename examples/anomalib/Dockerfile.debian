@@ -1,0 +1,41 @@
+# Debian 13 (trixie) ships OpenSSL 3.5, which is required for the hybrid ML-KEM TLS
+# groups, see crypto_setup/openssl-smile.cnf).
+FROM python:3.12-slim-trixie
+
+ARG PASSWORD=password
+
+# openssh    - SSH server for Ansible to connect to
+# bash       - required by Ansible and startup scripts
+# python3    - required by Ansible modules
+# py3-pip    - required to install Python dependencies
+# rsync      - required by ansible.posix.synchronize for repo transfer
+# git        - optional but useful on target machines
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    openssh-server \
+    bash \
+    python3 \
+    python3-pip \
+    rsync \
+    git \
+    build-essential \
+    cmake \
+    ninja-build \
+    libssl-dev \
+    && sed -ri 's/^#?PermitRootLogin\s+.*/PermitRootLogin yes/' /etc/ssh/sshd_config \
+    && sed -ri 's/^#?PasswordAuthentication\s+.*/PasswordAuthentication yes/' /etc/ssh/sshd_config \
+    && echo "root:${PASSWORD}" | chpasswd \
+    && rm -rf /var/lib/apt/lists/*
+
+# Build liboqs once into the image (liboqs-python compiles it on first import and
+# looks it up again from ~/_oqs when installed into the deployment venv).
+RUN pip install --no-cache-dir liboqs-python==0.16.0.1 \
+    && python -c "import oqs; print('liboqs', oqs.oqs_version())"
+
+RUN mkdir -p /run/sshd \
+    && sed -ri 's/^#?Port\s+.*/Port 22/' /etc/ssh/sshd_config \
+    && ssh-keygen -A
+
+ENV NOTVISIBLE "in users profile"
+RUN echo "export VISIBLE=now" >> /etc/profile
+EXPOSE 22
+CMD ["/usr/sbin/sshd", "-D"]

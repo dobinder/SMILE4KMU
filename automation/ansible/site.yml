@@ -1,0 +1,36 @@
+---
+# =============================================================================
+# SMILE4KMU — Main Ansible Playbook
+# Run via: ./setup.sh --deploy   (or: ansible-playbook -i inventory.yml site.yml)
+# =============================================================================
+
+# Wait for all machines to accept SSH before doing anything else.
+# This is especially useful right after provisioning Docker containers.
+- name: Wait for SSH connectivity
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Wait for SSH
+      ansible.builtin.wait_for_connection:
+        timeout: 60
+        sleep: 3
+
+# Deploy the SMILE service on the server machine.
+- name: Deploy SMILE server
+  hosts: smile_servers
+  gather_facts: false
+  roles:
+    - smile_common
+    - role: wibu_protector
+      when: smile_wibu_enabled | default(false) | bool
+    - smile_server
+
+# Deploy the SMILE client library + optional user app on each client machine.
+- name: Deploy SMILE clients
+  hosts: smile_clients
+  gather_facts: false
+  roles:
+    - smile_common
+    - role: wibu_protector
+      when: smile_wibu_enabled | default(false) | bool
+    - smile_client

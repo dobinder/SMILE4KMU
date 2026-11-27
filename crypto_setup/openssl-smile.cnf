@@ -1,0 +1,14 @@
+openssl_conf = smile_init
+
+[smile_init]
+ssl_conf = smile_ssl
+
+[smile_ssl]
+system_default = smile_tls
+
+[smile_tls]
+MinProtocol = TLSv1.3
+MaxProtocol = TLSv1.3
+Ciphersuites = TLS_AES_256_GCM_SHA384:TLS_AES_128_GCM_SHA256:TLS_AES_128_CCM_SHA256
+Groups = SecP384r1MLKEM1024:SecP256r1MLKEM768:brainpoolP384r1tls13:brainpoolP256r1tls13:secp384r1
+SignatureAlgorithms = ecdsa_brainpoolP384r1tls13_sha384:ecdsa_secp384r1_sha384:rsa_pss_pss_sha384

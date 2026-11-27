@@ -1,0 +1,98 @@
+---
+# smile_common — applied to every machine (server + all clients)
+# Sets up Python, copies the SMILE repo, and installs dependencies.
+
+# ---- Bootstrap --------------------------------------------------------------
+# Use raw (no Python needed) to install system packages first.
+# The shell block handles multiple package managers so this works on
+# Alpine (test containers) and Debian/Ubuntu/RHEL real machines alike.
+- name: Bootstrap system packages
+  raw: |
+    set -e
+    if command -v apk >/dev/null 2>&1; then
+      apk update -q && apk add --no-cache \
+        python3 py3-pip rsync bash git \
+        gcc g++ musl-dev python3-dev openblas-dev
+    elif command -v apt-get >/dev/null 2>&1; then
+      apt-get update -qq && apt-get install -y \
+        python3 python3-pip python3-venv rsync git \
+        build-essential python3-dev libopenblas-dev
+    elif command -v yum >/dev/null 2>&1; then
+      yum install -y python3 python3-pip rsync git gcc gcc-c++ python3-devel openblas-devel
+    fi
+  changed_when: true
+
+# Force Ansible to re-detect the Python interpreter after installing it.
+- name: Reset connection after bootstrap
+  meta: reset_connection
+
+# ---- Directory layout -------------------------------------------------------
+- name: Create SMILE deploy directory
+  ansible.builtin.file:
+    path: "{{ smile_deploy_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Create certs directory
+  ansible.builtin.file:
+    path: "{{ smile_certs_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Create data directory
+  ansible.builtin.file:
+    path: "{{ smile_deploy_dir }}/data"
+    state: directory
+    mode: "0755"
+
+# ---- Repository transfer ----------------------------------------------------
+# Sync the SMILE repo to the target machine, excluding things that should not
+# be deployed (venv, test data, git history, cached certs).
+- name: Sync SMILE repository
+  ansible.posix.synchronize:
+    src: "{{ smile_local_repo }}"
+    dest: "{{ smile_deploy_dir }}/"
+    delete: false
+    rsync_opts:
+      - "--exclude=venv/"
+      - "--exclude=.venv/"
+      - "--exclude=.git/"
+      - "--exclude=data/"
+      - "--exclude=__pycache__/"
+      - "--exclude=*.pyc"
+      - "--exclude=.pytest_cache/"
+      - "--exclude=crypto_setup/certs/"
+      - "--exclude=automation/"
+
+# ---- CA certificate ---------------------------------------------------------
+# Every machine needs the CA cert to verify peers.
+- name: Copy CA certificate
+  ansible.builtin.copy:
+    src: "{{ smile_local_certs }}/ca.pem"
+    dest: "{{ smile_ca_cert }}"
+    mode: "0644"
+
+# The CA's ML-DSA public key (second trust anchor, see shared/pqcrypto.py).
+- name: Copy CA post-quantum public key
+  ansible.builtin.copy:
+    src: "{{ smile_local_certs }}/ca.pq.pub"
+    dest: "{{ smile_certs_dir }}/ca.pq.pub"
+    mode: "0644"
+
+# ---- Python dependencies ----------------------------------------------------
+- name: Create Python virtual environment
+  command: python3 -m venv {{ smile_deploy_dir }}/venv
+  args:
+    creates: "{{ smile_deploy_dir }}/venv/bin/activate"
+
+# Call the venv's pip binary directly instead of using ansible.builtin.pip.
+# ansible.builtin.pip requires pkg_resources (setuptools) on the remote host,
+# which python:3.11-slim deliberately omits. Calling pip via shell avoids
+# that dependency entirely and works on both Alpine and Debian targets.
+- name: Install Python dependencies into venv
+  ansible.builtin.shell: |
+    {{ smile_deploy_dir }}/venv/bin/pip install --quiet --upgrade pip
+    {{ smile_deploy_dir }}/venv/bin/pip install --quiet -r {{ smile_deploy_dir }}/requirements.txt
+  args:
+    executable: /bin/bash
+  changed_when: true

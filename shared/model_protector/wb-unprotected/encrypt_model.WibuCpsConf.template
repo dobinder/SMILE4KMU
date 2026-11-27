@@ -1,0 +1,15 @@
+ProtectionMode: Data
+Licenses:
+  - Type: CodeMeter
+    Name: Wibu ML Protector
+    FirmCode: 6000010
+    ProductCode: 201000
+    SubSystem: LocalLanWan
+    AccessMode: StationShare
+LicenseLists:
+  - Id: 0
+    Licenses:
+      - Wibu ML Protector
+FilesToEncrypt:
+  Input: 0
+  OutputFolder: 0

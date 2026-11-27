@@ -1,0 +1,118 @@
+---
+# smile_server — deploys the SMILE FastAPI service on the server machine.
+
+# ---- Server certificates ----------------------------------------------------
+- name: Copy server certificate
+  ansible.builtin.copy:
+    src: "{{ smile_local_certs }}/{{ smile_cert_name }}.pem"
+    dest: "{{ smile_certs_dir }}/{{ smile_cert_name }}.pem"
+    mode: "0644"
+
+- name: Copy server private key
+  ansible.builtin.copy:
+    src: "{{ smile_local_certs }}/{{ smile_cert_name }}.key"
+    dest: "{{ smile_certs_dir }}/{{ smile_cert_name }}.key"
+    mode: "0600"
+
+# Private KEM key of the server: needed by key-based model protectors (HybridKemProtector)
+# to decrypt models for the server-side model checks. Only copied when that
+# protector is active, so the key is not placed on a server that does not use it.
+- name: Copy server private KEM key
+  when: smile_protector | default('') == 'HybridKemProtector'
+  ansible.builtin.copy:
+    src: "{{ smile_local_certs }}/{{ smile_cert_name }}.kem.key"
+    dest: "{{ smile_certs_dir }}/{{ smile_cert_name }}.kem.key"
+    mode: "0600"
+
+# The code signing certificate authenticates the signed check modules. It must lie
+# next to the CA certificate (service/checks/loader.py).
+- name: Copy code signing certificate
+  ansible.builtin.copy:
+    src: "{{ smile_local_certs }}/code_signing.pem"
+    dest: "{{ smile_certs_dir }}/code_signing.pem"
+    mode: "0644"
+
+# ---- Startup script ---------------------------------------------------------
+- name: Template service startup script
+  ansible.builtin.template:
+    src: start_service.sh.j2
+    dest: "{{ smile_deploy_dir }}/start_service_deployed.sh"
+    mode: "0755"
+
+# ---- Optional user application ----------------------------------------------
+- name: Copy optional application files
+  ansible.builtin.copy:
+    src: "{{ smile_app_dir }}/"
+    dest: "{{ smile_deploy_dir }}/app/"
+    mode: preserve
+  when: smile_app_dir is defined
+
+# ---- Custom extension checks ------------------------------------------------
+# Pipeline-specific checks (data_checks/, model_checks/) that live alongside
+# the pipeline code.  They are copied into the SMILE service's check packages
+# so the dynamic loader picks them up on service start.
+#
+# Structure on the control machine (smile_checks_dir):
+#   data_checks/
+#     my_check.py
+#   model_checks/
+#     my_model_check.py
+#
+# They land at:
+#   {{ smile_deploy_dir }}/service/checks/data_checks/my_check.py
+#   {{ smile_deploy_dir }}/service/checks/model_checks/my_model_check.py
+- name: Copy custom extension checks onto server
+  ansible.builtin.copy:
+    src: "{{ smile_checks_dir }}/"
+    dest: "{{ smile_deploy_dir }}/service/checks/"
+    mode: preserve
+  when: smile_checks_dir is defined
+
+# ---- Extra Python requirements ----------------------------------------------
+# Scenario-specific dependencies (e.g. picklescan) that are not part of the
+# core SMILE requirements.txt.  The file is staged locally then installed.
+- name: Copy extra requirements file to server
+  ansible.builtin.copy:
+    src: "{{ smile_extra_requirements }}"
+    dest: "{{ smile_deploy_dir }}/extra_requirements.txt"
+    mode: "0644"
+  when: smile_extra_requirements is defined
+
+- name: Install extra Python requirements on server
+  ansible.builtin.shell: |
+    {{ smile_deploy_dir }}/venv/bin/pip install --quiet -r {{ smile_deploy_dir }}/extra_requirements.txt
+  args:
+    executable: /bin/bash
+  when: smile_extra_requirements is defined
+  changed_when: true
+
+# ---- Start service ----------------------------------------------------------
+# Checks and extra requirements are already in place — start uvicorn last so
+# the dynamic loader finds all extensions on its first boot.
+# Logs go to /var/log/smile_service.log on the remote machine.
+- name: Start SMILE service
+  shell: |
+    cd "{{ smile_deploy_dir }}"
+    pkill uvicorn || true
+    sleep 1
+    nohup bash start_service_deployed.sh > /var/log/smile_service.log 2>&1 &
+    sleep 3
+    pgrep uvicorn > /dev/null \
+      && echo "Service started OK" \
+      || (echo "Service failed to start — check /var/log/smile_service.log" && exit 1)
+  args:
+    executable: /bin/bash
+  changed_when: true
+
+# ---- Optional startup script ------------------------------------------------
+- name: Run optional startup script
+  shell: bash {{ smile_startup_script }}
+  args:
+    chdir: "{{ smile_deploy_dir }}/app"
+    executable: /bin/bash
+  when: smile_startup_script is defined
+  changed_when: true
+
+# TODO: Module signing (crypto_setup/sign_module.py) is not automated here yet.
+# When re-enabled, add a local_action task to sign each check file before
+# deployment, then copy the .sig files alongside the check modules.

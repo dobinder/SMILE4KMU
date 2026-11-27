@@ -1,0 +1,53 @@
+- name: Create Wibu package directory
+  ansible.builtin.file:
+    path: "{{ smile_wb_debs_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Copy Wibu .deb packages
+  ansible.builtin.copy:
+    src: "{{ smile_wb_local_debs_dir }}/"
+    dest: "{{ smile_wb_debs_dir }}/"
+    mode: "0644"
+
+- name: Find .deb files with specific versions
+  ansible.builtin.find:
+    paths: "{{ smile_wb_debs_dir }}"
+    patterns: "*.deb"
+  register: found_debs
+
+- name: Build ordered list of .deb files
+  ansible.builtin.set_fact:
+    ordered_debs: >-
+      {{ ordered_debs | default([])
+         + (found_debs.files | map(attribute='path')
+                             | select('search', '/' ~ item)
+                             | list) }}
+  loop: "{{ smile_wb_debs_order }}"
+
+- name: Require all Wibu packages to be present
+  ansible.builtin.assert:
+    that: ordered_debs | length == smile_wb_debs_order | length
+    fail_msg: >-
+      Expected one .deb per prefix {{ smile_wb_debs_order }} in
+      shared/model_protector/wb-dist/, found {{ ordered_debs | map('basename') | list }}.
+
+- name: Install .deb packages in order
+  ansible.builtin.command:
+    cmd: "dpkg -i {{ item }}"
+  loop: "{{ ordered_debs }}"
+  register: dpkg_result
+  changed_when: dpkg_result.rc == 0
+
+# /proc instead of pgrep: debian:*-slim images ship without procps
+- name: Check whether CodeMeter is already running
+  ansible.builtin.shell: grep -qx CodeMeterLin /proc/[0-9]*/comm
+  register: codemeter_running
+  changed_when: false
+  failed_when: false
+
+- name: Start CodeMeter service
+  ansible.builtin.command:
+    cmd: /usr/sbin/CodeMeterLin
+  when: codemeter_running.rc != 0
+  changed_when: true

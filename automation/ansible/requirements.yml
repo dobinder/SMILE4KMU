@@ -1,0 +1,4 @@
+---
+collections:
+  # ansible.posix provides the synchronize module (rsync-based repo transfer)
+  - name: ansible.posix

@@ -1,0 +1,43 @@
+# Platform: Python
+Licenses:
+  - Type: NoLicense
+    Name: No License
+LicenseLists:
+  - Id: 0
+    Description: ""
+    Licenses:
+      - No License
+Options:
+  RuntimeCheck:
+    Enabled: false
+    DebuggerCheck: false
+    ExternalToolCheck: false
+    IDECheck: false
+    VirtualMachineCheck: false
+    KernelDebuggerCheck: false
+  FileEncryption:
+    UnixModuleScanning: true
+  Python:
+    EncryptByteCode: false
+  LicensorFirmCode: 6000010
+FilesToEncrypt:
+  Input: ./wibu_model_protector.py
+  OutputFolder: ./..
+CpsEvents:
+  CopyDefault: true
+Protection:
+  - Type: Directory
+    Name: shared
+    Protection:
+      - Type: Directory
+        Name: wb-unprotected
+        Protection:
+          - Type: File
+            Name: wibu_model_protector.py
+            Protection:
+              - Type: Class
+                Name: shared.model_protector.wibu_model_protector.py.WibuModelProtection
+                Protection:
+                  - Type: Function
+                    Name: protect_model
+                    LicenseListId: 0

@@ -1,0 +1,99 @@
+# =============================================================================
+# SMILE4KMU Deployment Config
+# =============================================================================
+# Edit this file, then run:
+#   ./setup.sh --all
+#
+# Steps:
+#   --provision  Start Docker containers (skipped when provision_mode: ssh)
+#   --prepare    Regenerate certs + write Ansible inventory  (always needed)
+#   --deploy     Run Ansible against all machines
+#   --all        All three steps in order
+# =============================================================================
+
+
+# --- Provision Mode ----------------------------------------------------------
+# "docker" : Spin up test containers locally (requires Docker on this machine)
+# "ssh"    : Machines are already reachable — skip the provision step entirely
+provision_mode: docker
+
+# No protector is selected by default; several exist (HybridKemProtector,
+# WibuModelProtection). Uncomment and pick one to turn model protection on.
+# protector: HybridKemProtector
+# model_recipients: [smile-server, inference_runner_1]
+
+
+# --- Server ------------------------------------------------------------------
+server:
+  # Hostname or IP that clients will use to reach the server over HTTPS.
+  # For Docker: use the container name — Docker DNS resolves it within the
+  #   smile-net network, and it will become the TLS certificate's CN/SAN.
+  # For real machines: use the actual hostname or IP address.
+  host: smile-server
+  port: 8000
+
+  # SSH connection used by Ansible during deployment.
+  # For Docker: connect to localhost with the mapped port below.
+  # For real machines: use the machine's actual host/port/credentials.
+  ssh_host: 127.0.0.1
+  ssh_port: 2220
+  ssh_user: root
+  ssh_password: password
+  # ssh_key_file: ~/.ssh/id_rsa   # use this instead of ssh_password if preferred
+
+  # Docker-only settings (ignored when provision_mode: ssh)
+  docker:
+    container_name: smile-server
+    image_tag: smile-node           # shared image built from automation/Dockerfile 
+  # Keep every model check except PickleScanCheck active. PickleScanCheck
+  # flags the torch globals inside an anomalib model and would quarantine it.
+  # NOTE: this is an allow-list; an empty list would disable ALL model checks.
+  enabled_model_checks: [ExampleModelCheck]
+
+  # Optional: copy extra files/code to the server machine after SMILE is deployed.
+  # app_dir: ../my_server_extensions/   # path relative to this config file
+  # startup_script: run_after.sh        # executed inside app_dir after service starts
+
+
+# --- Clients -----------------------------------------------------------------
+# Each entry = one machine with one SMILE identity.
+# "name" becomes the TLS client certificate's CN and maps to a cert file pair
+#   (e.g. data_writer_1.pem / data_writer_1.key).
+# "roles" control what the machine is allowed to do (see service/main.py).
+# Available roles: write_data, manage_datasets, read_data, write_model,
+#                  read_model, manage_quarantine
+clients:
+
+  - name: camera_client_1
+    roles:
+      - write_data
+      - manage_datasets
+      - read_data
+    ssh_host: 127.0.0.1
+    ssh_port: 2221
+    ssh_user: root
+    ssh_password: password
+    docker:
+      container_name: smile-camera-client
+      image_tag: smile-node-debian
+      dockerfile: ../examples/anomalib/Dockerfile.debian
+    # The contents of this folder are copied to /opt/smile/app/ on the machine.
+    app_dir: ../examples/anomalib/clients/camera_client/
+    # startup_script: run.sh
+
+  - name: anomalib_runner_1
+    roles:
+      - read_model
+      - write_model
+      - read_data
+    ssh_host: 127.0.0.1
+    ssh_port: 2223
+    ssh_user: root
+    ssh_password: password
+    docker:
+      container_name: smile-inference
+      image_tag: smile-node-debian
+      dockerfile: ../examples/anomalib/Dockerfile.debian
+    app_dir: ../examples/anomalib/clients/anomalib_runner/
+    extra_requirements: ../examples/anomalib/requirements.txt
+    # startup_script: run.sh

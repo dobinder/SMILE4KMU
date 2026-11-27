@@ -1,0 +1,8 @@
+# Install all project dependencies
+-r client/requirements.txt
+-r service/requirements.txt
+
+# Development/testing tools (optional)
+pytest-cov>=4.0.0
+pytest==8.4.2
+pytest_xprocess==1.0.2

@@ -1,0 +1,4 @@
+torch
+torchvision
+anomalib
+numpy==1.26.4

@@ -1,0 +1,22 @@
+- name: Install C++ toolchain
+  ansible.builtin.apt:
+    name:
+      - g++
+      - libc6-dev
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Check whether the binary is already installed
+  ansible.builtin.stat:
+    path: "{{ smile_wb_unprot_reader_dir }}/reader"
+  register: reader_binary
+
+- name: Compile reader
+  ansible.builtin.command:
+    cmd: >-
+      g++ -O2 -static -s -Wall -Wextra
+      -o {{ smile_wb_unprot_reader_dir }}/reader
+      {{ smile_wb_unprot_reader_dir }}/{{ smile_wb_unprot_reader_src_file }}
+  when: not reader_binary.stat.exists
+  changed_when: true
